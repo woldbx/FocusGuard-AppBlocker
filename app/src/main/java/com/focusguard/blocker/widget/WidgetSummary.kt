@@ -48,10 +48,14 @@ fun summarizeForWidget(config: BlockConfig, engineEnabled: Boolean, now: LocalDa
             badge = "OFF",
             headline = "Engine off",
             detail = "Accessibility access is off – nothing is blocked. Tap to open FocusGuard.",
-            next = null,
+            next = if (focusActive) "Ends ${formatClock(config.focusUntilMillis.toLocalDateTime(), now)}" else null,
             focusEndMillis = if (focusActive) config.focusUntilMillis else null,
             primary = if (focusActive) WidgetAction.STOP_FOCUS else WidgetAction.START_FOCUS,
-            secondary = if (config.masterEnabled) WidgetAction.PAUSE else WidgetAction.RESUME,
+            secondary = when {
+                focusActive -> WidgetAction.EXTEND_FOCUS
+                config.masterEnabled -> WidgetAction.PAUSE
+                else -> WidgetAction.RESUME
+            },
         )
     }
 

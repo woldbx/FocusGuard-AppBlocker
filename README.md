@@ -58,7 +58,7 @@ Long-press an empty spot on your home screen → **Widgets** → **FocusGuard** 
 | **Blocking** (green) | Names the active rules and when that changes next. | Focus 25 min · Pause all |
 | **Not blocking** (grey) | No rule active right now; shows the next schedule start. | Focus 25 min · Pause all |
 
-The widget redraws whenever settings change (in the app or from the widget), when the Accessibility service turns on or off, and when a focus session or schedule starts or ends.
+The widget's states, buttons and refresh are covered by Robolectric tests (`FocusWidgetProviderTest`) that run the real provider and layout. The widget redraws whenever settings change (in the app or from the widget), when the Accessibility service turns on or off, and when a focus session or schedule starts or ends.
 
 ## Tips for reliable blocking
 

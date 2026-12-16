@@ -20,8 +20,10 @@ import com.focusguard.blocker.blockDataStore
 import com.focusguard.blocker.toEpochMillis
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.time.LocalDateTime
 
 /**
@@ -35,6 +37,9 @@ class FocusWidgetProvider : AppWidgetProvider() {
         private const val ACTION_PREFIX = "com.focusguard.blocker.widget."
         const val ACTION_REFRESH = ACTION_PREFIX + "REFRESH"
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        /** Renders run one at a time so a stale render can never overwrite a newer one. */
+        @OptIn(ExperimentalCoroutinesApi::class)
+        private val renderDispatcher = Dispatchers.Default.limitedParallelism(1)
 
         /** Redraw every placed widget (cheap no-op when none is placed). */
         fun refreshAll(context: Context) {
@@ -42,7 +47,11 @@ class FocusWidgetProvider : AppWidgetProvider() {
             scope.launch { renderAll(app) }
         }
 
-        internal suspend fun renderAll(context: Context) {
+        internal suspend fun renderAll(context: Context) = withContext(renderDispatcher) {
+            renderAllNow(context)
+        }
+
+        private suspend fun renderAllNow(context: Context) {
             val manager = AppWidgetManager.getInstance(context) ?: return
             val ids = manager.getAppWidgetIds(ComponentName(context, FocusWidgetProvider::class.java))
             if (ids.isEmpty()) {
