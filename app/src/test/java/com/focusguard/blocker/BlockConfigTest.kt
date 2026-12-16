@@ -280,4 +280,67 @@ class BlockConfigTest {
         assertFalse(config.isAppBlocked(app, dateFor(3, 22)))
         assertFalse(config.isAppBlocked("com.example.other", dateFor(3, 22)))
     }
+
+    @Test
+    fun launchersAndKeyboardsAreNeverEligible() {
+        assertFalse(isEligibleUserApp(isSystemApp = false, isLauncherOrKeyboard = true))
+        assertTrue(isEligibleUserApp(isSystemApp = false, isLauncherOrKeyboard = false))
+    }
+
+    @Test
+    fun focusSessionEnforcesGeneralListUntilItEnds() {
+        val start = dateFor(3, 12)
+        val config = BlockConfig(generalApps = listOf(app), masterEnabled = false).startFocus(start, 25)
+        assertTrue(config.masterEnabled) // starting focus resumes blocking
+        assertTrue(config.isFocusActive(start))
+        assertTrue(config.isAppBlocked(app, start.plusMinutes(24)))
+        assertFalse(config.isAppBlocked("com.example.other", start.plusMinutes(24)))
+        assertFalse(config.isAppBlocked(app, start.plusMinutes(25))) // end is exclusive
+        assertFalse(config.stopFocus().isAppBlocked(app, start.plusMinutes(1)))
+        assertEquals(1, config.activeRuleCount(start))
+        assertEquals(0, config.copy(masterEnabled = false).activeRuleCount(start))
+    }
+
+    @Test
+    fun extendFocusAddsTimeOrStartsANewSession() {
+        val start = dateFor(3, 12)
+        val running = BlockConfig(generalApps = listOf(app)).startFocus(start, 25)
+        val extended = running.extendFocus(start.plusMinutes(10), 15)
+        assertTrue(extended.isAppBlocked(app, start.plusMinutes(39)))
+        assertFalse(extended.isAppBlocked(app, start.plusMinutes(40)))
+        val fresh = BlockConfig(generalApps = listOf(app)).extendFocus(start, 15)
+        assertTrue(fresh.isFocusActive(start.plusMinutes(14)))
+        assertFalse(fresh.isFocusActive(start.plusMinutes(15)))
+    }
+
+    @Test
+    fun nextRuleChangeFindsScheduleStartEndAndFocusEnd() {
+        val night = Schedule(id = 20, name = "Night", apps = listOf(app), startMinutes = 22 * 60, endMinutes = 6 * 60)
+        val config = BlockConfig(schedules = listOf(night))
+        assertEquals(dateFor(3, 22), config.nextRuleChange(dateFor(3, 12)))
+        assertEquals(dateFor(4, 6), config.nextRuleChange(dateFor(3, 23)))
+        // A focus session ending before the schedule starts comes first.
+        val focused = config.startFocus(dateFor(3, 12), 30)
+        assertEquals(dateFor(3, 12, 30), focused.nextRuleChange(dateFor(3, 12)))
+        // Nothing scheduled: nothing ever changes.
+        assertNull(BlockConfig().nextRuleChange(dateFor(3, 12)))
+        // Midnight is not reported when an every-day all-day rule stays active.
+        val always = BlockConfig(schedules = listOf(Schedule(id = 21, apps = listOf(app), allDay = true)))
+        assertNull(always.nextRuleChange(dateFor(3, 12)))
+    }
+
+    @Test
+    fun formatClockIsRelativeToNow() {
+        assertEquals("22:00", formatClock(dateFor(3, 22), dateFor(3, 12)))
+        assertEquals("tomorrow 06:05", formatClock(dateFor(4, 6, 5), dateFor(3, 12)))
+        assertEquals("Sat 09:00", formatClock(dateFor(6, 9), dateFor(3, 12)))
+    }
+
+    @Test
+    fun focusUntilSurvivesSerializationAndOldDataDefaultsToNoSession() {
+        val config = BlockConfig(generalApps = listOf(app)).startFocus(dateFor(3, 12), 25)
+        val decoded = BlockStore.decode(BlockStore.json.encodeToString(BlockConfig.serializer(), config))
+        assertEquals(config.focusUntilMillis, decoded.focusUntilMillis)
+        assertEquals(0L, BlockStore.decode("""{"generalApps":["$app"]}""").focusUntilMillis)
+    }
 }

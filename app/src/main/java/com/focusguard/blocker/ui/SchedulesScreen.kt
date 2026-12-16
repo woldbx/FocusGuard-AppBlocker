@@ -258,7 +258,7 @@ private fun ScheduleEditor(
                         Text("Linked: ${it.name}", Modifier.align(Alignment.CenterVertically), style = MaterialTheme.typography.bodySmall)
                     }
                 }
-                if (s.apps.isEmpty()) {
+                if (s.apps.isEmpty() && !s.allowSelected) {
                     Text(
                         "Pick at least one app to be able to save.",
                         style = MaterialTheme.typography.bodySmall,
@@ -319,6 +319,13 @@ private fun ScheduleEditor(
                         "Windows that cross midnight work too, e.g. 22:00–06:00.",
                         style = MaterialTheme.typography.bodySmall
                     )
+                    if (s.startMinutes == s.endMinutes) {
+                        Text(
+                            "Start and end are equal, so this rule never blocks. Use \"All day\" for a full-day rule.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
                 }
 
                 // Day of week
@@ -389,7 +396,7 @@ private fun ScheduleEditor(
     val currentSelectedApps = s.apps
     if (showApps) {
         AppPickerDialog(
-            apps = apps.orEmpty(),
+            apps = apps,
             selected = currentSelectedApps.toSet(),
             onToggle = { pkg ->
                 val updatedApps = if (pkg in currentSelectedApps) currentSelectedApps - pkg

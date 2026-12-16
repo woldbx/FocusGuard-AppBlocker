@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.Gravity
 import android.view.ViewGroup
@@ -16,6 +17,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import com.focusguard.blocker.widget.FocusWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +39,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val OVERLAY_MS = 2_000L
+        private const val PROTECTED_REFRESH_MS = 60_000L
 
         /** Whether Android has this service enabled in Accessibility settings. */
         fun isAccessibilityEnabled(context: Context): Boolean {
@@ -57,6 +60,12 @@ class BlockAccessibilityService : AccessibilityService() {
     private var overlay: FrameLayout? = null
     private var hideOverlayRunnable: Runnable? = null
 
+    /** Launchers and keyboards are never blocked; refreshed periodically since they can change. */
+    @Volatile
+    private var protectedPackages: Set<String> = emptySet()
+    @Volatile
+    private var protectedPackagesLoadedAt = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         // Keep a live copy of the config so evaluations never touch disk per event.
@@ -65,6 +74,8 @@ class BlockAccessibilityService : AccessibilityService() {
                 cachedConfig = BlockStore.decode(prefs[BlockStore.KEY])
             }
         }
+        refreshProtectedPackages() // quick PackageManager query; must be ready before the first event
+        FocusWidgetProvider.refreshAll(this)
     }
 
     override fun onInterrupt() {}
@@ -74,6 +85,13 @@ class BlockAccessibilityService : AccessibilityService() {
         mainHandler.removeCallbacksAndMessages(null)
         scope.cancel()
         super.onDestroy()
+        // The engine is now off; widgets should say so.
+        FocusWidgetProvider.refreshAll(applicationContext)
+    }
+
+    private fun refreshProtectedPackages() {
+        protectedPackages = AppEligibility.launcherAndKeyboardPackages(this)
+        protectedPackagesLoadedAt = SystemClock.elapsedRealtime()
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
@@ -84,10 +102,15 @@ class BlockAccessibilityService : AccessibilityService() {
         if (pkg == packageName || pkg == "com.android.systemui") return
 
         val config = cachedConfig ?: runBlocking { BlockStore.current(blockDataStore) }
+        if (SystemClock.elapsedRealtime() - protectedPackagesLoadedAt > PROTECTED_REFRESH_MS) {
+            protectedPackagesLoadedAt = SystemClock.elapsedRealtime()
+            scope.launch { refreshProtectedPackages() }
+        }
         val isEligible = runCatching {
             val info = packageManager.getApplicationInfo(pkg, 0)
             isEligibleUserApp(
-                isSystemApp = (info.flags and android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0,
+                isSystemApp = AppEligibility.isSystemApp(info),
+                isLauncherOrKeyboard = pkg in protectedPackages,
             )
         }.getOrDefault(false)
         if (!config.isAppBlocked(pkg, LocalDateTime.now(), isEligibleUserApp = isEligible)) return

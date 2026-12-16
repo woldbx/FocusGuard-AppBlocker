@@ -30,7 +30,6 @@ import androidx.compose.ui.Modifier
 import com.focusguard.blocker.ui.GeneralAppsScreen
 import com.focusguard.blocker.ui.HomeScreen
 import com.focusguard.blocker.ui.SchedulesScreen
-import kotlinx.coroutines.CoroutineScope
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -91,6 +90,6 @@ fun AppRoot() {
                     else -> GeneralAppsScreen(config = config, repo = repo, scope = scope)
                 }
             }
-        )
+        }
     }
 }

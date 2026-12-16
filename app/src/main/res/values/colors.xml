@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="launcher_background">#FF3949AB</color>
+    <color name="widget_background">#F01C1F26</color>
+    <color name="widget_text_primary">#FFFFFFFF</color>
+    <color name="widget_text_secondary">#CCFFFFFF</color>
+    <color name="widget_text_tertiary">#99FFFFFF</color>
+    <color name="widget_button_primary">#FF8C9EFF</color>
+    <color name="widget_button_primary_text">#FF10153A</color>
+    <color name="widget_engine_off">#FFFF6E6E</color>
+    <color name="widget_paused">#FFFFC94D</color>
+    <color name="widget_focus">#FFFFA040</color>
+    <color name="widget_active">#FF5BD982</color>
+    <color name="widget_idle">#FFB0BEC5</color>
+</resources>

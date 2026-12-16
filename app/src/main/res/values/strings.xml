@@ -3,4 +3,5 @@
     <string name="app_name">FocusGuard</string>
     <string name="accessibility_service_label">FocusGuard App Blocker</string>
     <string name="accessibility_service_description">FocusGuard uses this service to detect when a blocked app opens and send you back to the home screen during blocked times. It does not collect or transmit any of your data.</string>
+    <string name="widget_description">Blocking status, focus countdown and quick start/stop at a glance.</string>
 </resources>

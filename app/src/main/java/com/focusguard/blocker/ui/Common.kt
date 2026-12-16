@@ -2,7 +2,9 @@ package com.focusguard.blocker.ui
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -38,6 +41,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import com.focusguard.blocker.AppEligibility
 import com.focusguard.blocker.isEligibleUserApp
 import com.focusguard.blocker.SavedAppList
 import java.util.Locale
@@ -46,10 +50,16 @@ data class AppEntry(val pkg: String, val label: String)
 
 fun loadInstalledApps(context: Context): List<AppEntry> {
     val pm = context.packageManager
+    val launcherOrKeyboard = AppEligibility.launcherAndKeyboardPackages(context)
     return pm.getInstalledApplications(0)
         .filter { runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false) }
-        // Omit all Android/system-integrated apps, including preinstalled apps updated by the user.
-        .filter { isEligibleUserApp(isSystemApp = (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0) }
+        // Omit all Android/system-integrated apps (including updated preinstalled apps), launchers and keyboards.
+        .filter {
+            isEligibleUserApp(
+                isSystemApp = (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0,
+                isLauncherOrKeyboard = it.packageName in launcherOrKeyboard,
+            )
+        }
         .filter { it.packageName != context.packageName }
         .map {
             AppEntry(
@@ -145,6 +155,91 @@ fun SavedAppListsDialog(
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Done") } },
     )
+}
+
+/**
+ * Full-screen searchable app checklist used by the schedule editor.
+ * [apps] is null while the installed-app list is still loading.
+ */
+@Composable
+fun AppPickerDialog(
+    apps: List<AppEntry>?,
+    selected: Set<String>,
+    onToggle: (String) -> Unit,
+    onDone: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    Dialog(
+        onDismissRequest = onDone,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = 640.dp)
+                .padding(12.dp),
+            shape = MaterialTheme.shapes.large
+        ) {
+            Column(Modifier.padding(vertical = 16.dp)) {
+                Text(
+                    "Choose apps (${selected.size} selected)",
+                    Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.titleLarge
+                )
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                    label = { Text("Search apps") },
+                    singleLine = true
+                )
+                val q = query.trim().lowercase()
+                val filtered = apps?.let { list ->
+                    if (q.isEmpty()) list
+                    else list.filter { it.label.lowercase().contains(q) || it.pkg.lowercase().contains(q) }
+                }
+                Box(Modifier.weight(1f, fill = false)) {
+                    when {
+                        filtered == null -> Box(
+                            Modifier.fillMaxWidth().height(160.dp),
+                            contentAlignment = Alignment.Center
+                        ) { CircularProgressIndicator() }
+                        filtered.isEmpty() -> Text(
+                            "No eligible user apps found",
+                            Modifier.padding(16.dp),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                        else -> LazyColumn(contentPadding = PaddingValues(bottom = 8.dp)) {
+                            items(filtered, key = { it.pkg }) { e ->
+                                Row(
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .clickable { onToggle(e.pkg) }
+                                        .padding(horizontal = 16.dp, vertical = 6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    Column(Modifier.weight(1f)) {
+                                        Text(e.label, style = MaterialTheme.typography.bodyLarge)
+                                        Text(e.pkg, style = MaterialTheme.typography.bodySmall)
+                                    }
+                                    Checkbox(checked = e.pkg in selected, onCheckedChange = { onToggle(e.pkg) })
+                                }
+                            }
+                        }
+                    }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDone) { Text("Done") }
+                }
+            }
+        }
+    }
 }
 
 fun formatTime(minutes: Int): String =

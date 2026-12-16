@@ -31,6 +31,12 @@ import androidx.compose.ui.unit.dp
 import com.focusguard.blocker.BlockAccessibilityService
 import com.focusguard.blocker.BlockConfig
 import com.focusguard.blocker.BlockRepo
+import com.focusguard.blocker.formatClock
+import com.focusguard.blocker.toEpochMillis
+import com.focusguard.blocker.toLocalDateTime
+import com.focusguard.blocker.widget.FocusWidgetProvider
+import java.time.LocalDateTime
+import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -49,8 +55,18 @@ fun HomeScreen(
     }
     LaunchedEffect(Unit) {
         while (true) {
-            serviceRunning = BlockAccessibilityService.isAccessibilityEnabled(context)
+            val running = BlockAccessibilityService.isAccessibilityEnabled(context)
+            if (running != serviceRunning) FocusWidgetProvider.refreshAll(context)
+            serviceRunning = running
             delay(1500)
+        }
+    }
+    // Ticks once per second so the focus countdown stays live.
+    var now by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(config.focusUntilMillis) {
+        while (true) {
+            now = LocalDateTime.now()
+            delay(1000)
         }
     }
 
@@ -78,6 +94,44 @@ fun HomeScreen(
                     checked = config.masterEnabled,
                     onCheckedChange = { v -> scope.launch { repo.update { it.copy(masterEnabled = v) } } }
                 )
+            }
+        }
+
+        // Focus session
+        val focusActive = config.isFocusActive(now)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Focus session", style = MaterialTheme.typography.titleMedium)
+                if (focusActive) {
+                    val remaining = ((config.focusUntilMillis - now.toEpochMillis()) / 1000).coerceAtLeast(0)
+                    Text(
+                        String.format(Locale.US, "%d:%02d left", remaining / 60, remaining % 60),
+                        style = MaterialTheme.typography.headlineSmall
+                    )
+                    Text(
+                        "Your General block list is enforced until " +
+                            formatClock(config.focusUntilMillis.toLocalDateTime(), now) + ", even if General block is off.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { scope.launch { repo.update { it.stopFocus() } } }) { Text("Stop") }
+                        OutlinedButton(onClick = {
+                            scope.launch { repo.update { it.extendFocus(LocalDateTime.now(), 15) } }
+                        }) { Text("+15 min") }
+                    }
+                } else {
+                    Text(
+                        "Temporarily enforce your General block list (Apps tab) for a fixed time. Also available from the home-screen widget.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        listOf(25, 50, 90).forEach { minutes ->
+                            OutlinedButton(onClick = {
+                                scope.launch { repo.update { it.startFocus(LocalDateTime.now(), minutes) } }
+                            }) { Text("$minutes min") }
+                        }
+                    }
+                }
             }
         }
 
@@ -137,10 +191,14 @@ fun HomeScreen(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Schedules", style = MaterialTheme.typography.titleMedium)
+                val runningNow = config.activeSchedules(now).size
                 Text(
-                    if (activeSchedules == 0)
-                        "No schedules yet. Create one to block apps during certain hours or on certain days."
-                    else "$activeSchedules active schedule(s).",
+                    when {
+                        config.schedules.isEmpty() ->
+                            "No schedules yet. Create one to block apps during certain hours or on certain days."
+                        activeSchedules == 0 -> "All ${config.schedules.size} schedule(s) are paused."
+                        else -> "$activeSchedules enabled schedule(s), $runningNow blocking right now."
+                    },
                     style = MaterialTheme.typography.bodyMedium
                 )
                 OutlinedButton(onOpenSchedules) { Text("Manage schedules") }
