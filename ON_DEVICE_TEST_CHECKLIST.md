@@ -35,7 +35,16 @@ Use a spare Android phone or test apps you are comfortable temporarily blocking.
 - [ ] Select a different weekday and verify the after-midnight portion is not blocked by the previous, unselected start day.
 - [ ] Set Start and End to the same time: a timed rule should block no interval. Use **All day** for a full-day rule.
 
-## 5. Persistence and cleanup
+## 5. Focus session and home-screen widget
+
+- [ ] Add the FocusGuard widget to the home screen (long-press home → Widgets → FocusGuard). With the Accessibility service off it should say **Engine off**; after enabling it, **Not blocking** (or **Blocking** if a rule is active).
+- [ ] Select a test app on the Apps tab (Block-list mode) and leave General block OFF. Tap **Focus 25 min** on the widget: it turns orange with a live countdown, and the test app is sent Home.
+- [ ] Tap **+15 min**: the countdown grows by 15 minutes. Open FocusGuard: Home's Focus session card shows the same remaining time.
+- [ ] Tap **Stop focus**: the widget returns to its previous state and the test app opens normally.
+- [ ] Tap **Pause all**: the widget shows **Paused**; tap **Resume** to switch blocking back on. The app's master switch follows.
+- [ ] With a schedule active now, the widget shows **Blocking**, the schedule name, and "Changes HH:MM"; after the window ends the widget updates (within a minute or two).
+
+## 6. Persistence and cleanup
 
 - [ ] Force-stop/reopen FocusGuard or reboot the test phone. Confirm the app selections and schedules remain saved and the Accessibility service is active. Some Android versions/OEMs may require manually re-enabling the service after reinstall/update.
 - [ ] Disable or delete the temporary schedule and turn the General block off. Confirm the test app opens normally.

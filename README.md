@@ -6,7 +6,10 @@ FocusGuard lets you pick apps on your Android phone and block access to them:
 - **Schedules** — choose either **Block-list** (only checked apps are blocked) or **Allow-list** (checked apps are allowed while other eligible user-installed apps are blocked), active only during the chosen time window (e.g. 22:00–06:00, overnight supported) and weekdays (Mon–Sun; select none for "every day").
 - **Saved app lists** — name and save a selection once, then link the same list to General Block and any schedules. Editing apps in a linked rule updates the shared list everywhere; unlinking or deleting a list preserves each rule's current app selection.
 - Android/system-integrated apps are hidden from the picker and excluded from blocking, including preinstalled apps that have been updated.
+- **Focus sessions** — enforce your General block list for 25/50/90 minutes (or extend by 15), even while General block is off. Ends automatically.
+- **Home-screen widget** — blocking status at a glance (engine on/off, paused, focus countdown, active rules and when they change next) with quick actions: start/stop/extend a focus session and pause/resume everything.
 - A master switch pauses/resumes everything at once.
+- Launchers and keyboards are never blocked, so an allow-list can't lock you out of your own home screen.
 
 When a blocked app opens during a blocked time, the app is instantly closed and you're returned to the home screen, with a short "Blocked" card overlay (if "Display over other apps" permission is granted).
 
@@ -19,15 +22,16 @@ overlay card. Everything runs locally — no internet permission, no data collec
 
 ## Building it
 
-The project has been verified with a successful `assembleDebug` build using JDK 17, Gradle 8.9, and Android SDK 35. The generated debug APK is at `app/build/outputs/apk/debug/app-debug.apk` after building.
+The project builds with the included Gradle wrapper (Gradle 8.14.3), JDK 17 or newer, and Android SDK platform 35. The generated debug APK is at `app/build/outputs/apk/debug/app-debug.apk` after building.
 
 1. Open the `AppBlocker` folder in **Android Studio** (Hedgehog or newer recommended; let Gradle sync finish).
 2. Run it on a device or emulator: **Run ▸ app**.
    - Requires **Android 8.0+ (API 26)**.
 
-Command line build (with Android SDK platform 35 and JDK 17 available):
+Command line build and unit tests (set `sdk.dir` in `local.properties` or `ANDROID_HOME`):
 ```
-gradle :app:assembleDebug
+./gradlew :app:assembleDebug
+./gradlew :app:testDebugUnitTest
 ```
 
 For a step-by-step phone verification plan, follow [ON_DEVICE_TEST_CHECKLIST.md](ON_DEVICE_TEST_CHECKLIST.md). Rules with an overnight window use the selected day as the **start day** (for example, Monday 22:00–Tuesday 06:00 is selected by choosing Monday). End times are exclusive; a 22:00–06:00 rule stops at 06:00.
@@ -41,6 +45,20 @@ For a step-by-step phone verification plan, follow [ON_DEVICE_TEST_CHECKLIST.md]
    - set "All day" or start/end times (overnight windows like 22:00–06:00 work),
    - tap the Mon–Sun chips to choose days (none selected = every day).
 4. Tap **Enable in Settings** on the Home tab and enable **FocusGuard App Blocker** in Android's Accessibility settings. Without this step nothing is enforced.
+
+## Home-screen widget
+
+Long-press an empty spot on your home screen → **Widgets** → **FocusGuard** → drag the 4×2 widget onto the home screen (it can be resized).
+
+| Widget shows | Meaning | Buttons |
+| --- | --- | --- |
+| **Engine off** (red) | Accessibility access is off; nothing is blocked. Tap the widget to open FocusGuard. | Focus 25 min · Pause all |
+| **Paused** (yellow) | Master switch is off. | Focus 25 min (also resumes) · Resume |
+| **Focus** + countdown (orange) | A focus session is enforcing your General list. | Stop focus · +15 min |
+| **Blocking** (green) | Names the active rules and when that changes next. | Focus 25 min · Pause all |
+| **Not blocking** (grey) | No rule active right now; shows the next schedule start. | Focus 25 min · Pause all |
+
+The widget redraws whenever settings change (in the app or from the widget), when the Accessibility service turns on or off, and when a focus session or schedule starts or ends.
 
 ## Tips for reliable blocking
 
@@ -58,11 +76,15 @@ For a step-by-step phone verification plan, follow [ON_DEVICE_TEST_CHECKLIST.md]
 ```
 app/src/main/java/com/focusguard/blocker/
   MainActivity.kt                  # tab scaffold: Home / Schedules / Apps
-  BlockConfig.kt                   # Schedule + BlockConfig model, DayOfWeek logic, DataStore repo
+  BlockConfig.kt                   # Schedule + BlockConfig model, focus sessions, DayOfWeek logic, DataStore repo
+  AppEligibility.kt                # launcher/keyboard detection (never blocked)
   BlockAccessibilityService.kt     # the blocking engine (window events → home + overlay)
+  widget/
+    WidgetSummary.kt               # pure "what should the widget show" logic (unit-tested)
+    FocusWidgetProvider.kt         # home-screen AppWidget: rendering, quick actions, refresh alarms
   ui/
-    HomeScreen.kt                  # master switch, general block, engine status
+    HomeScreen.kt                  # master switch, focus session, general block, engine status
     SchedulesScreen.kt             # schedule list + editor (apps, days, time windows)
     GeneralAppsScreen.kt           # searchable installed-app picker for the general block
-    Common.kt                      # shared helpers: app loading, time/day formatting, dialogs
+    Common.kt                      # shared helpers: app loading, app picker, time/day formatting, dialogs
 ```
