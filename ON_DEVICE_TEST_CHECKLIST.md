@@ -24,6 +24,7 @@ Use a spare Android phone or test apps you are comfortable temporarily blocking.
 - [ ] Choose a test app that is not in the General block list. In **Schedules**, tap **+**, name the rule `Quick test`, select that app, and leave **All day** OFF.
 - [ ] Select today's weekday only. Set Start to one or two minutes before the current time and End to several minutes after the current time. Save and ensure the schedule is enabled.
 - [ ] Open the test app. It should return to Home while the current time is within the rule.
+- [ ] Set the schedule to start in two minutes, then open the test app and leave it open. When the rule starts, the app should close without any action from you.
 - [ ] Edit the schedule to select a different weekday only. Open the app again; it should now open normally today.
 - [ ] Select no weekdays (shown as **Every day**) and save. The same time window should apply regardless of weekday.
 

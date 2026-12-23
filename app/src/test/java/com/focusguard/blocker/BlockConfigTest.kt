@@ -302,6 +302,16 @@ class BlockConfigTest {
     }
 
     @Test
+    fun pausedFocusSessionIsNotEnforced() {
+        val start = dateFor(3, 12)
+        val focused = BlockConfig(generalApps = listOf(app)).startFocus(start, 25)
+        assertTrue(focused.isFocusEnforced(start))
+        val paused = focused.copy(masterEnabled = false)
+        assertFalse(paused.isFocusEnforced(start))
+        assertFalse(paused.isAppBlocked(app, start))
+    }
+
+    @Test
     fun extendFocusAddsTimeOrStartsANewSession() {
         val start = dateFor(3, 12)
         val running = BlockConfig(generalApps = listOf(app)).startFocus(start, 25)

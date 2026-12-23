@@ -18,7 +18,8 @@ When a blocked app opens during a blocked time, the app is instantly closed and 
 Android has no public "block this app" API. FocusGuard uses the standard approach: an
 **AccessibilityService** watches window-change events. When the app that comes to the foreground is
 blocked by your rules at that moment, the service performs a global "Home" action and shows the
-overlay card. Everything runs locally — no internet permission, no data collection.
+overlay card. The service checks the open app again when settings change and once each minute, so a
+rule that starts while an app is open also closes that app. Everything runs locally — no internet permission, no data collection.
 
 ## Building it
 

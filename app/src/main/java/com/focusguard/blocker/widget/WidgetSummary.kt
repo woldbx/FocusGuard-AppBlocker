@@ -36,7 +36,7 @@ data class WidgetSummary(
 )
 
 fun summarizeForWidget(config: BlockConfig, engineEnabled: Boolean, now: LocalDateTime): WidgetSummary {
-    val focusActive = config.masterEnabled && config.isFocusActive(now)
+    val focusActive = config.isFocusEnforced(now)
     val generalApps = config.resolvedGeneralApps().size
     val generalScope =
         if (config.generalAllowSelected) "all apps except $generalApps allowed"
@@ -94,7 +94,7 @@ fun summarizeForWidget(config: BlockConfig, engineEnabled: Boolean, now: LocalDa
     }
 
     val activeNames = buildList {
-        if (config.generalEnabled) add("General block ($generalScope)")
+        if (config.generalEnabled && config.generalCanBlock()) add("General block ($generalScope)")
         schedules.forEach { add(it.name.ifBlank { "Schedule" }) }
     }
     if (activeNames.isNotEmpty()) {
@@ -118,8 +118,11 @@ fun summarizeForWidget(config: BlockConfig, engineEnabled: Boolean, now: LocalDa
         tone = WidgetTone.IDLE,
         badge = "IDLE",
         headline = "Not blocking",
-        detail = if (config.schedules.none { it.enabled }) "No rule active. Start a focus session to block your General list."
-        else "No rule is active right now.",
+        detail = when {
+            config.generalEnabled -> "General block is on, but its list is empty – choose apps in FocusGuard."
+            config.schedules.none { it.enabled } -> "No rule active. Start a focus session to block your General list."
+            else -> "No rule is active right now."
+        },
         next = upcoming,
         focusEndMillis = null,
         primary = WidgetAction.START_FOCUS,

@@ -47,6 +47,16 @@ class WidgetSummaryTest {
     }
 
     @Test
+    fun generalBlockWithEmptyListIsNotShownAsBlocking() {
+        val s = summarizeForWidget(BlockConfig(generalEnabled = true), true, wednesdayNoon)
+        assertEquals(WidgetTone.IDLE, s.tone)
+        assertTrue(s.detail.contains("empty"))
+        // An empty allow-list blocks every eligible app, so it is active.
+        val allow = BlockConfig(generalEnabled = true, generalAllowSelected = true)
+        assertEquals(WidgetTone.ACTIVE, summarizeForWidget(allow, true, wednesdayNoon).tone)
+    }
+
+    @Test
     fun activeScheduleIsNamedWithItsEnd() {
         val config = BlockConfig(
             schedules = listOf(Schedule(id = 1, name = "Lunch", apps = listOf(app), startMinutes = 11 * 60, endMinutes = 13 * 60))

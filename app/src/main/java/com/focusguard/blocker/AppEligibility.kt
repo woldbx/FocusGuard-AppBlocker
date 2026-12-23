@@ -16,12 +16,14 @@ object AppEligibility {
             val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
             pm.queryIntentActivities(home, PackageManager.MATCH_ALL).map { it.activityInfo.packageName }
         }.getOrDefault(emptyList())
-        val keyboards = runCatching {
-            val imm = context.getSystemService(InputMethodManager::class.java)
-            imm?.enabledInputMethodList.orEmpty().map { it.packageName }
-        }.getOrDefault(emptyList())
-        return (launchers + keyboards).toSet()
+        return launchers.toSet() + keyboardPackages(context)
     }
+
+    /** Packages of every enabled keyboard. */
+    fun keyboardPackages(context: Context): Set<String> = runCatching {
+        val imm = context.getSystemService(InputMethodManager::class.java)
+        imm?.enabledInputMethodList.orEmpty().map { it.packageName }.toSet()
+    }.getOrDefault(emptySet())
 
     fun isSystemApp(info: ApplicationInfo): Boolean = (info.flags and ApplicationInfo.FLAG_SYSTEM) != 0
 }

@@ -20,6 +20,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -61,6 +62,7 @@ fun HomeScreen(
             delay(1500)
         }
     }
+    val settingsUnreadable by repo.settingsUnreadableFlow.collectAsState(initial = false)
     // Ticks once per second so the focus countdown stays live.
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(config.focusUntilMillis) {
@@ -77,6 +79,22 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (settingsUnreadable) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Saved settings could not be read",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        "FocusGuard now uses the default settings, so your rules are not enforced. Set up your rules again. A copy of the old data stays on this device.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
         // Master switch
         Card(Modifier.fillMaxWidth()) {
             Row(
@@ -109,8 +127,11 @@ fun HomeScreen(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        "Your General block list is enforced until " +
-                            formatClock(config.focusUntilMillis.toLocalDateTime(), now) + ", even if General block is off.",
+                        if (config.isFocusEnforced(now))
+                            "Your General block list is enforced until " +
+                                formatClock(config.focusUntilMillis.toLocalDateTime(), now) + ", even if General block is off."
+                        else
+                            "Paused – nothing is blocked while \"Blocking enabled\" is off. The session time continues.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -196,6 +217,7 @@ fun HomeScreen(
                     when {
                         config.schedules.isEmpty() ->
                             "No schedules yet. Create one to block apps during certain hours or on certain days."
+                        !config.masterEnabled -> "Blocking is paused, so no schedule is enforced."
                         activeSchedules == 0 -> "All ${config.schedules.size} schedule(s) are paused."
                         else -> "$activeSchedules enabled schedule(s), $runningNow blocking right now."
                     },
