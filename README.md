@@ -18,11 +18,12 @@ When a blocked app opens during a blocked time, the app is instantly closed and 
 Android has no public "block this app" API. FocusGuard uses the standard approach: an
 **AccessibilityService** watches window-change events. When the app that comes to the foreground is
 blocked by your rules at that moment, the service performs a global "Home" action and shows the
-overlay card. Everything runs locally — no internet permission, no data collection.
+overlay card. The service checks the open app again when settings change and once each minute, so a
+rule that starts while an app is open also closes that app. Everything runs locally — no internet permission, no data collection.
 
 ## Building it
 
-The project builds with the included Gradle wrapper (Gradle 8.14.3), JDK 17 or newer, and Android SDK platform 35. The generated debug APK is at `app/build/outputs/apk/debug/app-debug.apk` after building.
+The project builds with the included Gradle wrapper (Gradle 8.14.3), JDK 17 or newer, and Android SDK platform 36. The generated debug APK is at `app/build/outputs/apk/debug/app-debug.apk` after building.
 
 1. Open the `AppBlocker` folder in **Android Studio** (Hedgehog or newer recommended; let Gradle sync finish).
 2. Run it on a device or emulator: **Run ▸ app**.
@@ -44,7 +45,7 @@ For a step-by-step phone verification plan, follow [ON_DEVICE_TEST_CHECKLIST.md]
    - choose Block-list or Allow-list, then pick apps or link a saved list (you can create one from the current selection),
    - set "All day" or start/end times (overnight windows like 22:00–06:00 work),
    - tap the Mon–Sun chips to choose days (none selected = every day).
-4. Tap **Enable in Settings** on the Home tab and enable **FocusGuard App Blocker** in Android's Accessibility settings. Without this step nothing is enforced.
+4. Tap **Enable in Settings** on the Home tab, read the notice, tap **Agree**, and enable **FocusGuard App Blocker** in Android's Accessibility settings. Without this step nothing is enforced.
 
 ## Home-screen widget
 
@@ -67,7 +68,8 @@ The widget's states, buttons and refresh are covered by Robolectric tests (`Focu
 
 ## Notes & limitations
 
-- `QUERY_ALL_PACKAGES` is required to list eligible installed apps. All system-integrated apps are filtered out, including updated preinstalled apps. Personal/sideloaded use is fine; publishing on Google Play would need a policy exception or a different discovery approach.
+- FocusGuard sees only apps with a launcher icon, plus launchers and keyboards (`<queries>` in the manifest), so it does not need `QUERY_ALL_PACKAGES`. All system-integrated apps are filtered out, including updated preinstalled apps.
+- To publish a release, follow [PUBLISHING.md](PUBLISHING.md). The privacy policy is in [PRIVACY.md](PRIVACY.md).
 - No app is pinned unbreakable — a determined user can always disable the accessibility service. That is inherent to non-parental app blockers.
 - iOS equivalent would rely on Apple's Screen Time APIs (`FamilyControls`, `DeviceActivity`), which require a special Apple entitlement; that is a separate project.
 

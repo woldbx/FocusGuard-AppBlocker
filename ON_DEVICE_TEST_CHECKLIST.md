@@ -6,7 +6,7 @@ Use a spare Android phone or test apps you are comfortable temporarily blocking.
 
 - [ ] Install `app/build/outputs/apk/debug/app-debug.apk` (from Android Studio, choose **Run ▸ app**, or install the APK you built).
 - [ ] Launch **FocusGuard**. On Home, confirm **Blocking engine: NOT enabled** initially.
-- [ ] Tap **Enable in Settings** and enable **FocusGuard App Blocker** under Accessibility services. Confirm Android's warning, then return to FocusGuard; Home should show **Blocking engine: active**.
+- [ ] Tap **Enable in Settings**. A notice about Accessibility access appears. **No thanks** closes it and opens nothing. Tap the button again, tap **Agree**, and enable **FocusGuard App Blocker** under Accessibility services. Confirm Android's warning, then return to FocusGuard; Home should show **Blocking engine: active**.
 - [ ] Optional overlay: if Android offers a **Display over other apps** setting for FocusGuard, enable it. The enforcement should still send blocked apps to Home without this permission; only the explanation card is optional.
 - [ ] If the service stops after the screen locks or the phone idles, set FocusGuard battery use to **Unrestricted** in Android's app battery settings and repeat the tests.
 
@@ -24,6 +24,7 @@ Use a spare Android phone or test apps you are comfortable temporarily blocking.
 - [ ] Choose a test app that is not in the General block list. In **Schedules**, tap **+**, name the rule `Quick test`, select that app, and leave **All day** OFF.
 - [ ] Select today's weekday only. Set Start to one or two minutes before the current time and End to several minutes after the current time. Save and ensure the schedule is enabled.
 - [ ] Open the test app. It should return to Home while the current time is within the rule.
+- [ ] Set the schedule to start in two minutes, then open the test app and leave it open. When the rule starts, the app should close without any action from you.
 - [ ] Edit the schedule to select a different weekday only. Open the app again; it should now open normally today.
 - [ ] Select no weekdays (shown as **Every day**) and save. The same time window should apply regardless of weekday.
 

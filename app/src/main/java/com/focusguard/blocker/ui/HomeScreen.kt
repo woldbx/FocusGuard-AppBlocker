@@ -1,6 +1,7 @@
 package com.focusguard.blocker.ui
 
 import android.content.Intent
+import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -12,17 +13,21 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +45,32 @@ import java.util.Locale
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+
+private const val PRIVACY_POLICY_URL =
+    "https://github.com/woldbx/FocusGuard-AppBlocker/blob/main/PRIVACY.md"
+
+/**
+ * Prominent disclosure for the Accessibility service. Google Play requires it, and the user
+ * must agree to it before the app opens the Accessibility settings.
+ */
+@Composable
+fun AccessibilityDisclosureDialog(onAgree: () -> Unit, onDecline: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDecline,
+        title = { Text("Accessibility access") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("FocusGuard uses Android's AccessibilityService API to block the apps that you choose.")
+                Text("What it accesses: the name of the app that opens on your screen.")
+                Text("Why: if your rules block that app, FocusGuard sends you back to the home screen.")
+                Text("FocusGuard does not read the content of your screen or what you type. It does not store or share the apps that you open, and no data leaves your device.")
+                Text("If you agree, turn on \"FocusGuard App Blocker\" on the next screen. You can turn it off there at any time.")
+            }
+        },
+        confirmButton = { Button(onClick = onAgree) { Text("Agree") } },
+        dismissButton = { TextButton(onClick = onDecline) { Text("No thanks") } },
+    )
+}
 
 @Composable
 fun HomeScreen(
@@ -61,6 +92,17 @@ fun HomeScreen(
             delay(1500)
         }
     }
+    val settingsUnreadable by repo.settingsUnreadableFlow.collectAsState(initial = false)
+    var showDisclosure by rememberSaveable { mutableStateOf(false) }
+    if (showDisclosure) {
+        AccessibilityDisclosureDialog(
+            onAgree = {
+                showDisclosure = false
+                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+            },
+            onDecline = { showDisclosure = false },
+        )
+    }
     // Ticks once per second so the focus countdown stays live.
     var now by remember { mutableStateOf(LocalDateTime.now()) }
     LaunchedEffect(config.focusUntilMillis) {
@@ -77,6 +119,22 @@ fun HomeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (settingsUnreadable) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Saved settings could not be read",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                    Text(
+                        "FocusGuard now uses the default settings, so your rules are not enforced. Set up your rules again. A copy of the old data stays on this device.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+
         // Master switch
         Card(Modifier.fillMaxWidth()) {
             Row(
@@ -109,8 +167,11 @@ fun HomeScreen(
                         style = MaterialTheme.typography.headlineSmall
                     )
                     Text(
-                        "Your General block list is enforced until " +
-                            formatClock(config.focusUntilMillis.toLocalDateTime(), now) + ", even if General block is off.",
+                        if (config.isFocusEnforced(now))
+                            "Your General block list is enforced until " +
+                                formatClock(config.focusUntilMillis.toLocalDateTime(), now) + ", even if General block is off."
+                        else
+                            "Paused – nothing is blocked while \"Blocking enabled\" is off. The session time continues.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -179,10 +240,14 @@ fun HomeScreen(
                     style = MaterialTheme.typography.bodySmall
                 )
                 if (!serviceRunning) {
-                    Button(
-                        onClick = { context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
-                    ) { Text("Enable in Settings") }
+                    Button(onClick = { showDisclosure = true }) { Text("Enable in Settings") }
                 }
+                TextButton(onClick = {
+                    // A phone without a browser cannot open the link; that must not crash the app.
+                    runCatching {
+                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_POLICY_URL)))
+                    }
+                }) { Text("Privacy policy") }
             }
         }
 
@@ -196,6 +261,7 @@ fun HomeScreen(
                     when {
                         config.schedules.isEmpty() ->
                             "No schedules yet. Create one to block apps during certain hours or on certain days."
+                        !config.masterEnabled -> "Blocking is paused, so no schedule is enforced."
                         activeSchedules == 0 -> "All ${config.schedules.size} schedule(s) are paused."
                         else -> "$activeSchedules enabled schedule(s), $runningNow blocking right now."
                     },

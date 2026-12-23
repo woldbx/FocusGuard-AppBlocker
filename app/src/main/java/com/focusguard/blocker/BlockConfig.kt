@@ -88,6 +88,12 @@ data class BlockConfig(
     /** General block applies when switched on, or temporarily during a focus session. */
     fun isGeneralActive(now: LocalDateTime): Boolean = generalEnabled || isFocusActive(now)
 
+    /** Whether a focus session is really blocking now: a paused master switch overrides it. */
+    fun isFocusEnforced(now: LocalDateTime): Boolean = masterEnabled && isFocusActive(now)
+
+    /** An empty block-list blocks nothing; an empty allow-list blocks every eligible app. */
+    fun generalCanBlock(): Boolean = generalAllowSelected || resolvedGeneralApps().isNotEmpty()
+
     /** Enabled schedules that are in their window at [now] and can block something. */
     fun activeSchedules(now: LocalDateTime): List<Schedule> = schedules.filter { schedule ->
         schedule.enabled &&
@@ -97,7 +103,7 @@ data class BlockConfig(
 
     /** Number of rules (General block / focus session + schedules) enforcing at [now]; 0 if paused. */
     fun activeRuleCount(now: LocalDateTime): Int =
-        if (!masterEnabled) 0 else (if (isGeneralActive(now)) 1 else 0) + activeSchedules(now).size
+        if (!masterEnabled) 0 else (if (isGeneralActive(now) && generalCanBlock()) 1 else 0) + activeSchedules(now).size
 
     /** Start (or replace) a focus session of [minutes]; also resumes the master switch. */
     fun startFocus(now: LocalDateTime, minutes: Int): BlockConfig {
@@ -252,11 +258,17 @@ fun formatClock(time: LocalDateTime, now: LocalDateTime): String {
 /** Shared store helpers used by both the UI and the accessibility service. */
 object BlockStore {
     val KEY = stringPreferencesKey("focusguard_config")
+    /** Copy of settings that could not be read, kept so that a later change cannot destroy them. */
+    val UNREADABLE_BACKUP_KEY = stringPreferencesKey("focusguard_config_unreadable_backup")
     val json = Json { ignoreUnknownKeys = true }
 
-    fun decode(raw: String?): BlockConfig =
+    fun decode(raw: String?): BlockConfig = decodeOrNull(raw) ?: BlockConfig()
+
+    /** True if settings exist but cannot be read; [decode] then returns the defaults. */
+    fun isUnreadable(raw: String?): Boolean = raw != null && decodeOrNull(raw) == null
+
+    private fun decodeOrNull(raw: String?): BlockConfig? =
         raw?.let { runCatching { json.decodeFromString(BlockConfig.serializer(), it) }.getOrNull() }
-            ?: BlockConfig()
 
     suspend fun current(store: DataStore<Preferences>): BlockConfig =
         decode(store.data.first()[KEY])
@@ -268,11 +280,18 @@ class BlockRepo(private val context: Context) {
         BlockStore.decode(prefs[BlockStore.KEY])
     }
 
+    /** True while the saved settings cannot be read and the defaults are used instead. */
+    val settingsUnreadableFlow: Flow<Boolean> = context.blockDataStore.data.map { prefs ->
+        BlockStore.isUnreadable(prefs[BlockStore.KEY])
+    }
+
     suspend fun current(): BlockConfig = BlockStore.current(context.blockDataStore)
 
     suspend fun update(transform: (BlockConfig) -> BlockConfig) {
         context.blockDataStore.edit { prefs ->
-            val current = BlockStore.decode(prefs[BlockStore.KEY])
+            val raw = prefs[BlockStore.KEY]
+            if (raw != null && BlockStore.isUnreadable(raw)) prefs[BlockStore.UNREADABLE_BACKUP_KEY] = raw
+            val current = BlockStore.decode(raw)
             prefs[BlockStore.KEY] = BlockStore.json.encodeToString(BlockConfig.serializer(), transform(current))
         }
         // Keep home-screen widgets in sync with every change made in the app or from a widget.

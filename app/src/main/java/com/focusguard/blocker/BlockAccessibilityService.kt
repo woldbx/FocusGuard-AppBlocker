@@ -1,7 +1,10 @@
 package com.focusguard.blocker
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
@@ -17,6 +20,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import com.focusguard.blocker.widget.FocusWidgetProvider
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -34,6 +38,9 @@ import java.time.LocalDateTime
  * just came to the foreground is blocked by the user's config, the service
  * immediately sends the user back to the home screen and shows an overlay card
  * ("App is blocked") if the draw-over-other-apps permission was granted.
+ *
+ * Rules can also start while an app is already open, which causes no window event. The
+ * foreground app is therefore checked again when the config changes and on every minute tick.
  */
 class BlockAccessibilityService : AccessibilityService() {
 
@@ -65,6 +72,20 @@ class BlockAccessibilityService : AccessibilityService() {
     private var protectedPackages: Set<String> = emptySet()
     @Volatile
     private var protectedPackagesLoadedAt = 0L
+    @Volatile
+    private var keyboardPackages: Set<String> = emptySet()
+
+    /** Package of the last app window that took the foreground. Main thread only. */
+    private var foregroundPackage: String? = null
+
+    /** Replaceable in tests. */
+    internal var clock: () -> LocalDateTime = LocalDateTime::now
+
+    /** Schedules have minute precision, and Android sends the tick only while the screen is on. */
+    private val timeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) = recheckForeground()
+    }
+    private var timeReceiverRegistered = false
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -72,7 +93,17 @@ class BlockAccessibilityService : AccessibilityService() {
         scope.launch {
             blockDataStore.data.collect { prefs ->
                 cachedConfig = BlockStore.decode(prefs[BlockStore.KEY])
+                mainHandler.post { recheckForeground() }
             }
+        }
+        if (!timeReceiverRegistered) {
+            val filter = IntentFilter().apply {
+                addAction(Intent.ACTION_TIME_TICK)
+                addAction(Intent.ACTION_TIME_CHANGED)
+                addAction(Intent.ACTION_TIMEZONE_CHANGED)
+            }
+            ContextCompat.registerReceiver(this, timeReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            timeReceiverRegistered = true
         }
         refreshProtectedPackages() // quick PackageManager query; must be ready before the first event
         FocusWidgetProvider.refreshAll(this)
@@ -82,8 +113,12 @@ class BlockAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         hideOverlay()
-        mainHandler.removeCallbacksAndMessages(null)
+        if (timeReceiverRegistered) {
+            unregisterReceiver(timeReceiver)
+            timeReceiverRegistered = false
+        }
         scope.cancel()
+        mainHandler.removeCallbacksAndMessages(null)
         super.onDestroy()
         // The engine is now off; widgets should say so.
         FocusWidgetProvider.refreshAll(applicationContext)
@@ -91,6 +126,7 @@ class BlockAccessibilityService : AccessibilityService() {
 
     private fun refreshProtectedPackages() {
         protectedPackages = AppEligibility.launcherAndKeyboardPackages(this)
+        keyboardPackages = AppEligibility.keyboardPackages(this)
         protectedPackagesLoadedAt = SystemClock.elapsedRealtime()
     }
 
@@ -98,9 +134,19 @@ class BlockAccessibilityService : AccessibilityService() {
         if (event == null || event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) return
         val pkg = event.packageName?.toString() ?: return
 
-        // Ignore our own windows and system UI chrome.
-        if (pkg == packageName || pkg == "com.android.systemui") return
+        // System UI (e.g. the notification shade) and keyboards only cover the app below them.
+        if (pkg == "com.android.systemui") return
+        if (pkg !in keyboardPackages) foregroundPackage = pkg
+        enforce(pkg)
+    }
 
+    /** Apply the rules to the app that is already open. */
+    private fun recheckForeground() {
+        foregroundPackage?.let(::enforce)
+    }
+
+    private fun enforce(pkg: String) {
+        if (pkg == packageName) return
         val config = cachedConfig ?: runBlocking { BlockStore.current(blockDataStore) }
         if (SystemClock.elapsedRealtime() - protectedPackagesLoadedAt > PROTECTED_REFRESH_MS) {
             protectedPackagesLoadedAt = SystemClock.elapsedRealtime()
@@ -113,7 +159,7 @@ class BlockAccessibilityService : AccessibilityService() {
                 isLauncherOrKeyboard = pkg in protectedPackages,
             )
         }.getOrDefault(false)
-        if (!config.isAppBlocked(pkg, LocalDateTime.now(), isEligibleUserApp = isEligible)) return
+        if (!config.isAppBlocked(pkg, clock(), isEligibleUserApp = isEligible)) return
 
         // Never debounce enforcement: a repeated launch attempt must also be sent Home.
         runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
