@@ -84,8 +84,10 @@ fun HomeScreen(
     var serviceRunning by remember {
         mutableStateOf(BlockAccessibilityService.isAccessibilityEnabled(context))
     }
+    var canShowCard by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     LaunchedEffect(Unit) {
         while (true) {
+            canShowCard = Settings.canDrawOverlays(context)
             val running = BlockAccessibilityService.isAccessibilityEnabled(context)
             if (running != serviceRunning) FocusWidgetProvider.refreshAll(context)
             serviceRunning = running
@@ -241,6 +243,22 @@ fun HomeScreen(
                 )
                 if (!serviceRunning) {
                     Button(onClick = { showDisclosure = true }) { Text("Enable in Settings") }
+                } else if (!canShowCard) {
+                    Text(
+                        "Optional: let FocusGuard show a short \"Blocked\" card, so that you know why an app closed. Allow \"Display over other apps\" for FocusGuard on the next screen.",
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                    OutlinedButton(onClick = {
+                        // Some devices do not have this settings screen; that must not crash the app.
+                        runCatching {
+                            context.startActivity(
+                                Intent(
+                                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    Uri.parse("package:${context.packageName}")
+                                )
+                            )
+                        }
+                    }) { Text("Allow the \"Blocked\" card") }
                 }
                 TextButton(onClick = {
                     // A phone without a browser cannot open the link; that must not crash the app.
@@ -277,7 +295,7 @@ fun HomeScreen(
             style = MaterialTheme.typography.titleMedium
         )
         Text(
-            "When you open a blocked app, FocusGuard immediately returns you to the home screen and shows a short 'Blocked' card.",
+            "When you open a blocked app, FocusGuard immediately returns you to the home screen. If you allow it, a short 'Blocked' card tells you why.",
             style = MaterialTheme.typography.bodySmall
         )
     }
