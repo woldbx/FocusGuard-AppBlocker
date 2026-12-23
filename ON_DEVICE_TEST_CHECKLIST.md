@@ -7,7 +7,7 @@ Use a spare Android phone or test apps you are comfortable temporarily blocking.
 - [ ] Install `app/build/outputs/apk/debug/app-debug.apk` (from Android Studio, choose **Run ▸ app**, or install the APK you built).
 - [ ] Launch **FocusGuard**. On Home, confirm **Blocking engine: NOT enabled** initially.
 - [ ] Tap **Enable in Settings**. A notice about Accessibility access appears. **No thanks** closes it and opens nothing. Tap the button again, tap **Agree**, and enable **FocusGuard App Blocker** under Accessibility services. Confirm Android's warning, then return to FocusGuard; Home should show **Blocking engine: active**.
-- [ ] Optional overlay: if Android offers a **Display over other apps** setting for FocusGuard, enable it. The enforcement should still send blocked apps to Home without this permission; only the explanation card is optional.
+- [ ] Optional card: on Home, tap **Allow the "Blocked" card** and enable **Display over other apps** for FocusGuard. Return to Home: the button is gone. Open a blocked app: the card shows for about two seconds, and the home screen still reacts to touch. The enforcement should still send blocked apps to Home without this permission; only the explanation card is optional.
 - [ ] If the service stops after the screen locks or the phone idles, set FocusGuard battery use to **Unrestricted** in Android's app battery settings and repeat the tests.
 
 ## 2. Verify the master switch and general block

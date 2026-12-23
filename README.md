@@ -46,6 +46,7 @@ For a step-by-step phone verification plan, follow [ON_DEVICE_TEST_CHECKLIST.md]
    - set "All day" or start/end times (overnight windows like 22:00–06:00 work),
    - tap the Mon–Sun chips to choose days (none selected = every day).
 4. Tap **Enable in Settings** on the Home tab, read the notice, tap **Agree**, and enable **FocusGuard App Blocker** in Android's Accessibility settings. Without this step nothing is enforced.
+5. Optional: tap **Allow the "Blocked" card** on the Home tab and allow **Display over other apps**, so that a short card tells you why an app closed.
 
 ## Home-screen widget
 

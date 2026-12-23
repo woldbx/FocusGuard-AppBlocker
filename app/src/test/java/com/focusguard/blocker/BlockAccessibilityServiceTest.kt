@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.os.Looper
+import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.datastore.preferences.core.edit
 import androidx.test.core.app.ApplicationProvider
@@ -23,6 +24,9 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.android.controller.ServiceController
 import org.robolectric.annotation.Config
+import org.robolectric.shadow.api.Shadow
+import org.robolectric.shadows.ShadowSettings
+import org.robolectric.shadows.ShadowWindowManagerImpl
 import java.time.LocalDateTime
 
 /** Runs the real blocking service, especially rules that start while an app is already open. */
@@ -89,6 +93,25 @@ class BlockAccessibilityServiceTest {
         assertEquals(0, homeCount())
         open(app)
         assertEquals(1, homeCount())
+    }
+
+    private fun cards() = Shadow.extract<ShadowWindowManagerImpl>(
+        service.getSystemService(WindowManager::class.java)
+    ).views
+
+    @Test
+    fun blockedCardIsShownOnlyWithPermission() {
+        setConfig(BlockConfig(generalEnabled = true, generalApps = listOf(app)))
+        ShadowSettings.setCanDrawOverlays(false)
+        open(app)
+        assertEquals(0, cards().size)
+
+        ShadowSettings.setCanDrawOverlays(true)
+        open(app)
+        assertEquals(1, cards().size)
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(3))
+        assertEquals("the card closes by itself", 0, cards().size)
+        assertEquals(2, homeCount())
     }
 
     @Test

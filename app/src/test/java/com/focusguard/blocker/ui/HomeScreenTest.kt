@@ -21,6 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSettings
 import java.time.LocalDateTime
 
 /** Runs the real activity: the Accessibility notice and the paused-session text. */
@@ -51,6 +52,30 @@ class HomeScreenTest {
         compose.onNodeWithText("Agree").performClick()
         compose.waitForIdle()
         assertEquals(Settings.ACTION_ACCESSIBILITY_SETTINGS, shadowOf(app).nextStartedActivity.action)
+    }
+
+    @Test
+    fun cardPermissionIsOfferedUntilItIsAllowed() {
+        val button = "Allow the \"Blocked\" card"
+        ShadowSettings.setCanDrawOverlays(false)
+        compose.onNodeWithText(button).assertDoesNotExist() // first the service, then the card
+        Settings.Secure.putString(
+            app.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES,
+            "${app.packageName}/com.focusguard.blocker.BlockAccessibilityService"
+        )
+        compose.mainClock.advanceTimeBy(2_000)
+        waitForText(button)
+        compose.onNodeWithText(button).performScrollTo().performClick()
+        compose.waitForIdle()
+        val intent = shadowOf(app).nextStartedActivity
+        assertEquals(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, intent.action)
+        assertEquals("package:${app.packageName}", intent.dataString)
+
+        ShadowSettings.setCanDrawOverlays(true)
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
+        compose.onNodeWithText(button).assertDoesNotExist()
     }
 
     @Test
